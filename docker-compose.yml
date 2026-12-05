@@ -1,0 +1,35 @@
+services:
+  db:
+    image: postgres:17
+    environment:
+      POSTGRES_USER: nutrilens
+      POSTGRES_DB: nutrilens
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Run npm run setup first}
+    ports:
+      - "127.0.0.1:5433:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U nutrilens -d nutrilens"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+  backend:
+    build: .
+    init: true
+    depends_on:
+      db:
+        condition: service_healthy
+    env_file: .env
+    environment:
+      DATABASE_URL: postgresql://nutrilens:${POSTGRES_PASSWORD:?Run npm run setup first}@db:5432/nutrilens?schema=nutrilens
+    ports:
+      - "4000:4000"
+    command: ["sh", "-ec", "npm run db:migrate; if [ \"$${NUTRILENS_ALLOW_DEMO_SEED:-0}\" = 1 ]; then npm run db:seed; fi; exec npm start"]
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:4000/api/v1/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+volumes:
+  pgdata:

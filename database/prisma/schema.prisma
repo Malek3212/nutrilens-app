@@ -1,0 +1,101 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  USER
+  ADMIN
+}
+
+model UserProfile {
+  id             String    @id @default(uuid()) @map("user_id") @db.Uuid
+  name           String    @map("user_name") @db.VarChar(80)
+  age            Int?
+  height         Float?
+  weight         Float?
+  gender         String?   @db.VarChar(10)
+  goal           String?   @map("goal_id") @db.VarChar(20)
+  bmi            Float?
+  bmr            Int?
+  targetCalories Int?      @map("target_calories")
+  targetProtein  Int?      @map("target_protein")
+  targetCarbs    Int?      @map("target_carbs")
+  targetFat      Int?      @map("target_fat")
+  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  login          Login?
+  meals          Meal[]
+  streak         Streak?
+  trophies       Trophy[]
+  summaries      Summary[]
+
+  @@map("UserProfile")
+}
+
+model Login {
+  id           String      @id @default(uuid()) @map("login_id") @db.Uuid
+  userId       String      @unique @map("user_id") @db.Uuid
+  email        String      @unique @db.VarChar(254)
+  passwordHash String      @map("password_hash")
+  role         Role        @default(USER)
+  suspended    Boolean     @default(false)
+  createdAt    DateTime    @default(now()) @map("created_at") @db.Timestamptz(3)
+  profile      UserProfile @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("Login")
+}
+
+model Meal {
+  id       String      @id @default(uuid()) @map("meal_id") @db.Uuid
+  userId   String      @map("user_id") @db.Uuid
+  name     String      @map("meal_name") @db.VarChar(150)
+  calories Float
+  protein  Float
+  carbs    Float
+  fat      Float
+  loggedAt DateTime    @default(now()) @map("logged_at") @db.Timestamptz(3)
+  imageUri String?     @map("image_uri")
+  profile  UserProfile @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, loggedAt])
+  @@map("Meals")
+}
+
+model Streak {
+  userId      String      @id @map("user_id") @db.Uuid
+  current     Int         @default(0) @map("current_streak")
+  longest     Int         @default(0) @map("longest_streak")
+  lastLogDate DateTime?   @map("last_log_date") @db.Timestamptz(3)
+  profile     UserProfile @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("Streaks")
+}
+
+model Trophy {
+  id         String      @id @default(uuid()) @map("trophy_id") @db.Uuid
+  userId     String      @map("user_id") @db.Uuid
+  code       String      @db.VarChar(64)
+  title      String      @db.VarChar(150)
+  unlockedAt DateTime    @default(now()) @map("unlocked_at") @db.Timestamptz(3)
+  profile    UserProfile @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, code])
+  @@map("Trophies")
+}
+
+model Summary {
+  id        String      @id @default(uuid()) @map("summary_id") @db.Uuid
+  userId    String      @map("user_id") @db.Uuid
+  weekStart DateTime    @map("week_start") @db.Timestamptz(3)
+  language  String      @db.VarChar(10)
+  summary   String      @map("summary_text")
+  createdAt DateTime    @default(now()) @map("created_at") @db.Timestamptz(3)
+  profile   UserProfile @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, weekStart, language])
+  @@map("Summaries")
+}
