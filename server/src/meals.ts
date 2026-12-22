@@ -1,8 +1,58 @@
 import type { Prisma, PrismaClient } from '@prisma/client';
-import { dateKey, mealStreak, shiftDate } from './domain.ts';
+import { dateKey, shiftDate } from './domain.ts';
 import { HttpError } from './errors.ts';
+import { calculateStreak } from './streak.ts';
 
 export type MealInput = { name: string; calories: number; protein: number; carbs: number; fat: number; loggedAt?: Date };
+
+export type AchievementMetrics = {
+  totalMeals: number;
+  longestStreak: number;
+};
+
+export type AchievementBadge = {
+  code: string;
+  title: string;
+};
+
+export type AchievementRule = AchievementBadge & {
+  description: string;
+  isUnlocked(metrics: AchievementMetrics): boolean;
+};
+
+/**
+ * Pure achievement milestone definitions separated from database persistence (FR-13, BR-06).
+ */
+export const ACHIEVEMENT_RULES: readonly AchievementRule[] = [
+  {
+    code: 'first-meal',
+    title: 'First Meal Logged',
+    description: 'Log your very first meal.',
+    isUnlocked: (metrics) => metrics.totalMeals >= 1,
+  },
+  {
+    code: 'seven-day',
+    title: '7-Day Streak',
+    description: 'Log meals on 7 consecutive calendar days.',
+    isUnlocked: (metrics) => metrics.longestStreak >= 7,
+  },
+  {
+    code: 'fifty-meals',
+    title: '50 Meals Logged',
+    description: 'Reach 50 total logged meals.',
+    isUnlocked: (metrics) => metrics.totalMeals >= 50,
+  },
+];
+
+export function evaluateAchievements(metrics: AchievementMetrics): AchievementBadge[] {
+  return ACHIEVEMENT_RULES
+    .filter((rule) => rule.isUnlocked(metrics))
+    .map(({ code, title }) => ({ code, title }));
+}
+
+export function buildTrophyRecords(userId: string, badges: readonly AchievementBadge[]) {
+  return badges.map((badge) => ({ userId, code: badge.code, title: badge.title }));
+}
 
 function datesWhere(userId: string, start: string, end: string) {
   // The padded UTC range includes the local dates on either side of offset changes.
@@ -43,22 +93,38 @@ export class MealRepository {
     return this.mutate(userId, (tx) => tx.meal.delete({ where: { id, userId } }));
   }
 
+  private async syncStreak(tx: Prisma.TransactionClient, userId: string, loggedTimes: Date[], now: Date) {
+    const saved = await tx.streak.findUnique({ where: { userId } });
+    const streak = calculateStreak(loggedTimes, now, this.timezone, saved?.longest ?? 0);
+    await tx.streak.upsert({ where: { userId }, create: { userId, ...streak }, update: streak });
+    return streak;
+  }
+
+  private async syncTrophies(tx: Prisma.TransactionClient, userId: string, metrics: AchievementMetrics) {
+    const earned = evaluateAchievements(metrics);
+    if (!earned.length) return;
+    await tx.trophy.createMany({
+      data: buildTrophyRecords(userId, earned),
+      skipDuplicates: true,
+    });
+  }
+
+  private async syncProgress(tx: Prisma.TransactionClient, userId: string) {
+    const now = new Date();
+    const rows = await tx.meal.findMany({ where: { userId }, select: { loggedAt: true } });
+    const streak = await this.syncStreak(tx, userId, rows.map((row) => row.loggedAt), now);
+    await this.syncTrophies(tx, userId, {
+      totalMeals: rows.length,
+      longestStreak: streak.longest,
+    });
+  }
+
   private async mutate<T>(userId: string, write: (tx: Prisma.TransactionClient) => Promise<T>) {
     for (let attempt = 0; ; attempt++) {
       try {
         return await this.db.$transaction(async (tx) => {
           const result = await write(tx);
-          const now = new Date();
-          const rows = await tx.meal.findMany({ where: { userId }, select: { loggedAt: true } });
-          const streak = mealStreak(rows.map((row) => row.loggedAt), now, this.timezone);
-          const saved = await tx.streak.findUnique({ where: { userId } });
-          streak.longest = Math.max(streak.longest, saved?.longest ?? 0);
-          await tx.streak.upsert({ where: { userId }, create: { userId, ...streak }, update: streak });
-          const earned = [];
-          if (rows.length >= 1) earned.push({ code: 'first-meal', title: 'First Meal Logged' });
-          if (streak.longest >= 7) earned.push({ code: 'seven-day', title: '7-Day Streak' });
-          if (rows.length >= 50) earned.push({ code: 'fifty-meals', title: '50 Meals Logged' });
-          if (earned.length) await tx.trophy.createMany({ data: earned.map((badge) => ({ ...badge, userId })), skipDuplicates: true });
+          await this.syncProgress(tx, userId);
           return result;
         }, { isolationLevel: 'Serializable' });
       } catch (error) {
