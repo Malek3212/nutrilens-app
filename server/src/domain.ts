@@ -45,21 +45,4 @@ export function weekWindow(now: Date, timezone: string) {
   return { start: shiftDate(end, -7), end };
 }
 
-export function mealStreak(times: Date[], now: Date, timezone: string) {
-  const sorted = times.filter((time) => time <= now).sort((a, b) => a.getTime() - b.getTime());
-  const lastLogDate = sorted.at(-1) ?? null;
-  const dates = [...new Set(sorted.map((time) => dateKey(time, timezone)))];
-  let longest = 0;
-  let run = 0;
-  let previous: string | undefined;
-  for (const date of dates) {
-    run = previous && shiftDate(previous, 1) === date ? run + 1 : 1;
-    longest = Math.max(longest, run);
-    previous = date;
-  }
-  return {
-    current: lastLogDate && now.getTime() - lastLogDate.getTime() < dayMs ? run : 0,
-    longest,
-    lastLogDate,
-  };
-}
+export { mealStreak } from './streak.ts';
