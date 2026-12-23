@@ -1,0 +1,710 @@
+{
+  "info": {
+    "name": "NutriLens Phase 4",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+    "description": "Run in order on a local test database with the demo admin password from README.md in adminPassword and no AI key. Creates and removes two test accounts. AI returns 503 without a key. A new account has too few days for a summary (422)."
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://127.0.0.1:4000/api/v1"
+    },
+    {
+      "key": "adminEmail",
+      "value": "admin@nutrilens.test"
+    },
+    {
+      "key": "adminPassword",
+      "value": ""
+    }
+  ],
+  "item": [
+    {
+      "name": "GET /health (200)",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/health",
+        "header": []
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\",()=>pm.expect(pm.response.code).to.be.oneOf([200]));",
+              ""
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "POST /auth/login (200)",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/auth/login",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"email\": \"{{adminEmail}}\",\n  \"password\": \"{{adminPassword}}\"\n}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\",()=>pm.expect(pm.response.code).to.be.oneOf([200]));",
+              "pm.variables.set('admin',pm.response.json().token);pm.variables.set('tag',Date.now());"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "POST /auth/register (201)",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/auth/register",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"name\": \"Demo\",\n  \"email\": \"demo{{tag}}@nutrilens.test\",\n  \"password\": \"Sample{{tag}}!\"\n}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 201\",()=>pm.expect(pm.response.code).to.be.oneOf([201]));",
+              "pm.variables.set('user',pm.response.json().token);pm.variables.set('owner',pm.response.json().user.id);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "GET /meals (401)",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/meals",
+        "header": []
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 401\",()=>pm.expect(pm.response.code).to.be.oneOf([401]));",
+              ""
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "GET /admin/users (403)",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/admin/users",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{user}}"
+          }
+        ]
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 403\",()=>pm.expect(pm.response.code).to.be.oneOf([403]));",
+              ""
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "PUT /user/profile (200)",
+      "request": {
+        "method": "PUT",
+        "url": "{{baseUrl}}/user/profile",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{user}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"name\": \"Demo\",\n  \"age\": 25,\n  \"height\": 175,\n  \"weight\": 70,\n  \"gender\": \"male\",\n  \"goal\": \"maintain\"\n}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\",()=>pm.expect(pm.response.code).to.be.oneOf([200]));",
+              ""
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "GET /user/profile (200)",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/user/profile",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{user}}"
+          }
+        ]
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\",()=>pm.expect(pm.response.code).to.be.oneOf([200]));",
+              ""
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "POST /ai/analyze-meal (200,503)",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/ai/analyze-meal",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{user}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"type\": \"text\",\n  \"text\": \"Chicken and rice\",\n  \"language\": \"en\"\n}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200,503\",()=>pm.expect(pm.response.code).to.be.oneOf([200,503]));",
+              ""
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "GET /ai/weekly-summary?language=en (422)",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/ai/weekly-summary?language=en",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{user}}"
+          }
+        ]
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 422\",()=>pm.expect(pm.response.code).to.be.oneOf([422]));",
+              ""
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "POST /meals (201)",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/meals",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{user}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"name\": \"Chicken and rice\",\n  \"calories\": 525,\n  \"protein\": 66,\n  \"carbs\": 43,\n  \"fat\": 8\n}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 201\",()=>pm.expect(pm.response.code).to.be.oneOf([201]));",
+              "pm.variables.set('meal',pm.response.json().id);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "GET /meals (200)",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/meals",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{user}}"
+          }
+        ]
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\",()=>pm.expect(pm.response.code).to.be.oneOf([200]));",
+              ""
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "PATCH /meals/{{meal}} (200)",
+      "request": {
+        "method": "PATCH",
+        "url": "{{baseUrl}}/meals/{{meal}}",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{user}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"calories\": 500\n}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\",()=>pm.expect(pm.response.code).to.be.oneOf([200]));",
+              ""
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "GET /meals/{{meal}} (200)",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/meals/{{meal}}",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{user}}"
+          }
+        ]
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\",()=>pm.expect(pm.response.code).to.be.oneOf([200]));",
+              "pm.test('Saved calories',()=>pm.expect(pm.response.json().calories).to.eql(500));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "GET /analytics/trends?days=7 (200)",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/analytics/trends?days=7",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{user}}"
+          }
+        ]
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\",()=>pm.expect(pm.response.code).to.be.oneOf([200]));",
+              ""
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "DELETE /meals/{{meal}} (204)",
+      "request": {
+        "method": "DELETE",
+        "url": "{{baseUrl}}/meals/{{meal}}",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{user}}"
+          }
+        ]
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 204\",()=>pm.expect(pm.response.code).to.be.oneOf([204]));",
+              ""
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "GET /admin/users (200)",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/admin/users",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{admin}}"
+          }
+        ]
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\",()=>pm.expect(pm.response.code).to.be.oneOf([200]));",
+              ""
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "POST /admin/users (201)",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/admin/users",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{admin}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"name\": \"Other\",\n  \"email\": \"other{{tag}}@nutrilens.test\",\n  \"password\": \"Sample{{tag}}!\"\n}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 201\",()=>pm.expect(pm.response.code).to.be.oneOf([201]));",
+              "pm.variables.set('other',pm.response.json().id);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "PATCH /admin/users/{{other}} (200)",
+      "request": {
+        "method": "PATCH",
+        "url": "{{baseUrl}}/admin/users/{{other}}",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{admin}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"name\": \"Updated\"\n}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\",()=>pm.expect(pm.response.code).to.be.oneOf([200]));",
+              ""
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "GET /admin/users/{{other}} (200)",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/admin/users/{{other}}",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{admin}}"
+          }
+        ]
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\",()=>pm.expect(pm.response.code).to.be.oneOf([200]));",
+              ""
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "PATCH /admin/users/{{owner}}/status (200)",
+      "request": {
+        "method": "PATCH",
+        "url": "{{baseUrl}}/admin/users/{{owner}}/status",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{admin}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"suspended\": true\n}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\",()=>pm.expect(pm.response.code).to.be.oneOf([200]));",
+              ""
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "GET /meals (403)",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/meals",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{user}}"
+          }
+        ]
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 403\",()=>pm.expect(pm.response.code).to.be.oneOf([403]));",
+              ""
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "PATCH /admin/users/{{owner}}/status (200)",
+      "request": {
+        "method": "PATCH",
+        "url": "{{baseUrl}}/admin/users/{{owner}}/status",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{admin}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"suspended\": false\n}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\",()=>pm.expect(pm.response.code).to.be.oneOf([200]));",
+              ""
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "GET /meals (200)",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/meals",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{user}}"
+          }
+        ]
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\",()=>pm.expect(pm.response.code).to.be.oneOf([200]));",
+              ""
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "DELETE /admin/users/{{other}} (204)",
+      "request": {
+        "method": "DELETE",
+        "url": "{{baseUrl}}/admin/users/{{other}}",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{admin}}"
+          }
+        ]
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 204\",()=>pm.expect(pm.response.code).to.be.oneOf([204]));",
+              ""
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "DELETE /admin/users/{{owner}} (204)",
+      "request": {
+        "method": "DELETE",
+        "url": "{{baseUrl}}/admin/users/{{owner}}",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{admin}}"
+          }
+        ]
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 204\",()=>pm.expect(pm.response.code).to.be.oneOf([204]));",
+              ""
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

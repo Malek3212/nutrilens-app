@@ -2,8 +2,14 @@
   "name": "nutrilens",
   "version": "1.0.0",
   "private": true,
-  "workspaces": ["mobile", "server", "database"],
-  "engines": {"node": ">=22.13"},
+  "workspaces": [
+    "mobile",
+    "server",
+    "database"
+  ],
+  "engines": {
+    "node": ">=22.13"
+  },
   "overrides": {
     "expo": "55.0.32",
     "expo-audio@55.0.18": {
@@ -20,6 +26,12 @@
     "test:integration": "npm run test:integration -w @nutrilens/server",
     "db:generate": "npm run db:generate -w @nutrilens/database",
     "db:migrate": "npm run db:migrate -w @nutrilens/database",
-    "db:seed": "npm run db:seed -w @nutrilens/database"
+    "db:seed": "npm run db:seed -w @nutrilens/database",
+    "lint": "biome lint mobile server/src server/test --diagnostic-level=error",
+    "format:check": "biome format package.json mobile/package.json server/package.json server/src/bootstrap.ts",
+    "build:web": "npm run build:web -w @nutrilens/mobile"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "^2.6.12"
   }
 }
