@@ -109,6 +109,7 @@ class NutritionProvider {
       model: this.cloudflare ? '@cf/google/gemma-4-26b-a4b-it' : process.env.OPENAI_MODEL?.trim() || 'gpt-4o-mini',
       messages,
       ...(response === 'json' ? { response_format: { type: 'json_object' } } : {}),
+      ...(this.cloudflare && response === 'text' ? { chat_template_kwargs: { enable_thinking: false } } : {}),
       [this.cloudflare ? 'max_tokens' : 'max_completion_tokens']: (this.cloudflare || response === 'json') ? 1800 : 350,
     }));
     const choice: unknown = isRecord(output) && Array.isArray(output.choices) ? output.choices[0] : undefined;
