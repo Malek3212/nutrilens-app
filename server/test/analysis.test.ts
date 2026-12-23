@@ -3,11 +3,13 @@ import { afterEach, beforeEach, test } from 'node:test';
 import { AnalysisError, analyzeMeal, summarizeMeals } from '../src/analysis.ts';
 
 const originalFetch = globalThis.fetch;
-const config = ['OPENAI_API_KEY', 'OPENAI_BASE_URL', 'OPENAI_MODEL', 'OPENAI_TRANSCRIPTION_MODEL'] as const;
+const config = ['CLOUDFLARE_ACCOUNT_ID', 'CLOUDFLARE_API_TOKEN', 'OPENAI_API_KEY', 'OPENAI_BASE_URL', 'OPENAI_MODEL', 'OPENAI_TRANSCRIPTION_MODEL'] as const;
 const originalEnvironment = new Map(config.map((key) => [key, process.env[key]]));
 const meal = { name: 'Rice', grams: 185, calories: 241, protein: 5, carbs: 52, fat: 0.5 };
 
 beforeEach(() => {
+  delete process.env.CLOUDFLARE_ACCOUNT_ID;
+  delete process.env.CLOUDFLARE_API_TOKEN;
   process.env.OPENAI_API_KEY = 'local-test-key';
   process.env.OPENAI_BASE_URL = 'https://nutrition.example.test/v1/';
   process.env.OPENAI_MODEL = 'test-vision';
@@ -132,4 +134,42 @@ test('weekly summaries keep distinct local dates around midnight', async () => {
   const meals = ['2026-11-27T10:00:00Z', '2026-11-27T22:30:00Z', '2026-11-28T22:30:00Z']
     .map((time) => ({ ...meal, loggedAt: new Date(time) }));
   assert.equal(await summarizeMeals(meals, 'en', 'Asia/Hebron'), 'Meals were logged on three days.');
+});
+
+test('Workers AI sends voice to Whisper and the transcript and photo to Gemma', async () => {
+  const account = 'a'.repeat(32);
+  process.env.CLOUDFLARE_ACCOUNT_ID = account;
+  process.env.CLOUDFLARE_API_TOKEN = 'test-cloudflare-token';
+  const base = `https://api.cloudflare.com/client/v4/accounts/${account}/ai/`;
+  const data = Buffer.from('fixture').toString('base64');
+  let calls = 0;
+  globalThis.fetch = async (url, init) => {
+    calls++;
+    assert.equal(new Headers(init?.headers).get('authorization'), 'Bearer test-cloudflare-token');
+    const body = JSON.parse(String(init?.body));
+    if (calls === 1) {
+      assert.equal(String(url), base + 'run/@cf/openai/whisper-large-v3-turbo');
+      assert.equal(body.audio, data);
+      return Response.json({ success: true, result: { text: 'a bowl of rice' } });
+    }
+    assert.equal(String(url), base + 'v1/chat/completions');
+    assert.equal(body.model, '@cf/google/gemma-4-26b-a4b-it');
+    assert.equal(body.max_tokens, 1800);
+    assert.equal(body.response_format.type, 'json_object');
+    const content = body.messages[1].content;
+    if (calls === 2) assert.match(content, /a bowl of rice/);
+    else assert.equal(content[1].image_url.url, 'data:image/jpeg;base64,' + data);
+    return completion(JSON.stringify({ items: [meal] }));
+  };
+  await analyzeMeal({ type: 'audio', data, mimeType: 'audio/webm', language: 'ar' });
+  await analyzeMeal({ type: 'image', data, mimeType: 'image/jpeg', language: 'en' });
+  assert.equal(calls, 3);
+});
+
+test('partial Workers AI settings never send the token or input to another provider', async () => {
+  process.env.CLOUDFLARE_API_TOKEN = 'test-only';
+  const input = {type: 'text', text: 'rice', language: 'en'} as const;
+  await assert.rejects(analyzeMeal(input), hasStatus(503));
+  process.env.CLOUDFLARE_ACCOUNT_ID = 'invalid/id';
+  await assert.rejects(analyzeMeal(input), hasStatus(503));
 });

@@ -68,12 +68,21 @@ function mediaBytes(data: string) {
 }
 
 class NutritionProvider {
+  private readonly account = process.env.CLOUDFLARE_ACCOUNT_ID?.trim();
+  private readonly token = process.env.CLOUDFLARE_API_TOKEN?.trim();
+  private readonly cloudflare = Boolean(this.account || this.token);
+
   private async request(endpoint: string, body: string | FormData): Promise<unknown> {
-    const apiKey = process.env.OPENAI_API_KEY?.trim();
+    const apiKey = this.cloudflare ? this.token : process.env.OPENAI_API_KEY?.trim();
+    if (this.cloudflare && !/^[a-f0-9]{32}$/i.test(this.account ?? '')) {
+      throw new AnalysisError('AI configuration is incomplete.', 503);
+    }
     if (!apiKey) {
       throw new AnalysisError('AI analysis is unavailable. You can still log a meal manually.', 503);
     }
-    const baseUrl = (process.env.OPENAI_BASE_URL?.trim() || 'https://api.openai.com/v1').replace(/\/+$/, '');
+    const baseUrl = this.cloudflare
+      ? `https://api.cloudflare.com/client/v4/accounts/${this.account}/ai`
+      : (process.env.OPENAI_BASE_URL?.trim() || 'https://api.openai.com/v1').replace(/\/+$/, '');
     const headers = new Headers({ authorization: `Bearer ${apiKey}` });
     if (typeof body === 'string') headers.set('content-type', 'application/json');
 
@@ -96,11 +105,11 @@ class NutritionProvider {
   }
 
   async chat(messages: ChatMessage[], response: 'json' | 'text') {
-    const output = await this.request('chat/completions', JSON.stringify({
-      model: process.env.OPENAI_MODEL?.trim() || 'gpt-4o-mini',
+    const output = await this.request(this.cloudflare ? 'v1/chat/completions' : 'chat/completions', JSON.stringify({
+      model: this.cloudflare ? '@cf/google/gemma-4-26b-a4b-it' : process.env.OPENAI_MODEL?.trim() || 'gpt-4o-mini',
       messages,
       ...(response === 'json' ? { response_format: { type: 'json_object' } } : {}),
-      max_completion_tokens: response === 'json' ? 1800 : 350,
+      [this.cloudflare ? 'max_tokens' : 'max_completion_tokens']: response === 'json' ? 1800 : 350,
     }));
     const choice: unknown = isRecord(output) && Array.isArray(output.choices) ? output.choices[0] : undefined;
     const message = isRecord(choice) ? choice.message : undefined;
@@ -117,10 +126,17 @@ class NutritionProvider {
       throw new AnalysisError('Unsupported audio format. Record a new clip or enter the meal as text.', 422);
     }
     const bytes = mediaBytes(input.data);
-    const form = new FormData();
-    form.set('model', process.env.OPENAI_TRANSCRIPTION_MODEL?.trim() || 'whisper-1');
-    form.set('file', new Blob([new Uint8Array(bytes)], { type: mimeType }), `meal.${extension}`);
-    const result = await this.request('audio/transcriptions', form);
+    let result: unknown;
+    if (this.cloudflare) {
+      const output = await this.request('run/@cf/openai/whisper-large-v3-turbo',
+        JSON.stringify({ audio: input.data, task: 'transcribe' }));
+      result = isRecord(output) ? output.result : undefined;
+    } else {
+      const form = new FormData();
+      form.set('model', process.env.OPENAI_TRANSCRIPTION_MODEL?.trim() || 'whisper-1');
+      form.set('file', new Blob([new Uint8Array(bytes)], { type: mimeType }), `meal.${extension}`);
+      result = await this.request('audio/transcriptions', form);
+    }
     if (!isRecord(result) || typeof result.text !== 'string') {
       throw new AnalysisError('The AI provider returned an invalid transcript.', 502);
     }
