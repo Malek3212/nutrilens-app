@@ -173,3 +173,16 @@ test('partial Workers AI settings never send the token or input to another provi
   process.env.CLOUDFLARE_ACCOUNT_ID = 'invalid/id';
   await assert.rejects(analyzeMeal(input), hasStatus(503));
 });
+
+test('Cloudflare gives weekly summaries enough tokens to finish a reply', async () => {
+  process.env.CLOUDFLARE_ACCOUNT_ID = 'a'.repeat(32);
+  process.env.CLOUDFLARE_API_TOKEN = 'test-only';
+  globalThis.fetch = async (_url, init) => {
+    const body = JSON.parse(String(init?.body));
+    assert.equal(body.max_tokens, 1800);
+    assert.equal(body.response_format, undefined);
+    return completion('Meals were logged on three days.');
+  };
+  const rows = [12, 13, 14].map(day => ({ ...meal, loggedAt: new Date(Date.UTC(2026, 11, day)) }));
+  assert.equal(await summarizeMeals(rows, 'en'), 'Meals were logged on three days.');
+});
