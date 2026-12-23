@@ -44,7 +44,7 @@ const labels = {
   mealDate: ['Date (YYYY-MM-DD)', 'التاريخ (سنة-شهر-يوم)'],
   filterMeals: ['Find meals by date', 'البحث حسب التاريخ'],
   recentMeals: ['Show recent meals', 'عرض الوجبات الأخيرة'],
-  invalidDate: ['Enter a valid date in YYYY-MM-DD format.', 'أدخل تاريخًا صحيحًا بصيغة سنة-شهر-يوم.'],
+  invalidDate: ['Choose today or an earlier date (YYYY-MM-DD).', 'اختر اليوم أو تاريخًا سابقًا بصيغة سنة-شهر-يوم.'],
   emptyMeals: ['Your logged meals will appear here.', 'ستظهر الوجبات التي تسجّلها هنا.'],
   emptyMealsOnDate: ['No meals were logged on this date.', 'لا توجد وجبات مسجّلة في هذا التاريخ.'],
   addMeal: ['Add meal', 'إضافة وجبة'],

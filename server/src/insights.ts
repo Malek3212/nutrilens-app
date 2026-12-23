@@ -3,15 +3,17 @@ import { summarizeMeals } from './analysis.ts';
 import { dateKey, shiftDate, weekWindow } from './domain.ts';
 import { HttpError } from './errors.ts';
 import type { MealRepository } from './meals.ts';
+import { resolveCurrentStreak } from './streak.ts';
 
 export async function analytics(db: PrismaClient, meals: MealRepository, userId: string, days: number, timezone: string) {
   const now = new Date();
   const today = dateKey(now, timezone);
   const start = shiftDate(today, 1 - days);
-  const [rows, streak, trophies, profile] = await Promise.all([
+  const [rows, streak, trophies, totalMeals, profile] = await Promise.all([
     meals.period(userId, start, shiftDate(today, 1)),
     db.streak.findUnique({ where: { userId } }),
     db.trophy.findMany({ where: { userId }, orderBy: { unlockedAt: 'desc' } }),
+    db.meal.count({ where: { userId } }),
     db.userProfile.findUniqueOrThrow({ where: { id: userId } }),
   ]);
 
@@ -26,9 +28,9 @@ export async function analytics(db: PrismaClient, meals: MealRepository, userId:
     day.carbs += meal.carbs;
     day.fat += meal.fat;
   }
-  const active = streak?.lastLogDate && now.getTime() - streak.lastLogDate.getTime() < 86_400_000;
   return {
-    days: dates, streak: { current: active ? streak.current : 0, longest: streak?.longest ?? 0 },
+    totalMeals, week: weekWindow(now, timezone),
+    days: dates, streak: resolveCurrentStreak(streak, now),
     trophies: trophies.map(({ code, title, unlockedAt }) => ({ code, title, unlockedAt })),
     targets: { calories: profile.targetCalories, protein: profile.targetProtein,
       carbs: profile.targetCarbs, fat: profile.targetFat },

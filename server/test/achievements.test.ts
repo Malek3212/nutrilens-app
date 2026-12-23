@@ -25,6 +25,7 @@ function fixture(history: Date[] = []) {
         return rows;
       },
     },
+    summary: { deleteMany: () => undefined },
     streak: { findUnique: () => null, upsert: () => undefined },
     trophy: { createMany: (args: typeof writes[number]) => writes.push(args) },
   };

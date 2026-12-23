@@ -86,18 +86,51 @@ export function Dashboard({ onLogMeal, onProfile }: { onLogMeal(): void; onProfi
       </View>
       <Panel>
         <Heading>{t('badges')}</Heading>
-        {data.trophies.length === 0
-          ? <Message text={t('noBadges')} />
-          : data.trophies.map((badge) => <Copy key={badge.code} style={dashboard.badge}>{badge.title}</Copy>)}
+        <Rewards data={data} />
       </Panel>
       <Panel>
         <Heading>{t('weekly')}</Heading>
+        <Copy style={styles.muted}>{weekLabel(data.week, language)}</Copy>
         {summary?.language === language && <Copy>{summary.summary}</Copy>}
         <Message text={summaryError} danger />
         <Action label={t(summarizing ? 'loading' : 'loadWeekly')} disabled={summarizing} onPress={() => void getSummary()} />
       </Panel>
     </>
   );
+}
+
+function weekLabel(week: Analytics['week'], language: string) {
+  const format = new Intl.DateTimeFormat(language, { day: 'numeric', month: 'short', timeZone: 'UTC' });
+  const last = new Date(Date.parse(week.end) - 86400000);
+  return format.format(new Date(week.start)) + ' – ' + format.format(last);
+}
+
+function Rewards({ data }: { data: Analytics }) {
+  const { rtl, language } = useCopy();
+  const rewards = [
+    { code: 'first-meal', label: rtl ? 'أول وجبة' : 'First meal', count: data.totalMeals, goal: 1 },
+    { code: 'seven-day', label: rtl ? '٧ أيام متتالية' : '7-day streak', count: data.streak.longest, goal: 7 },
+    { code: 'fifty-meals', label: rtl ? '٥٠ وجبة' : '50 meals', count: data.totalMeals, goal: 50 },
+  ];
+  return rewards.map(({ code, label, count, goal }) => {
+    const badge = data.trophies.find(item => item.code === code);
+    const progress = badge ? goal : Math.min(count, goal);
+    const tint = badge ? color.lime : color.amber;
+    const date = badge && new Date(badge.unlockedAt).toLocaleDateString(language, { day: 'numeric', month: 'short' });
+    return (
+      <View key={code} style={{ gap: 6 }}>
+        <View style={[styles.row, rtl && styles.reverse, { justifyContent: 'space-between' }]}>
+          <Copy style={{ color: tint, fontWeight: '700' }}>{label}</Copy>
+          <Copy style={styles.muted}>{badge
+            ? (rtl ? 'تم الفتح ✓ ' : '✓ Earned ') + date
+            : progress + ' / ' + goal}</Copy>
+        </View>
+        <View style={{ backgroundColor: color.border, height: 6, borderRadius: 3, alignItems: rtl ? 'flex-end' : 'flex-start' }}>
+          <View style={{ backgroundColor: tint, height: 6, borderRadius: 3, width: `${100 * progress / goal}%` }} />
+        </View>
+      </View>
+    );
+  });
 }
 
 function Trends({ days }: { days: Analytics['days'] }) {
@@ -142,5 +175,4 @@ const dashboard = StyleSheet.create({
   streakRow: { flexDirection: 'row', gap: 10 },
   streak: { flex: 1, borderRadius: 14, padding: 14, backgroundColor: color.elevated },
   streakNumber: { color: color.amber, fontSize: 20, fontWeight: '700', lineHeight: 26 },
-  badge: { color: color.lime, textDecorationLine: 'underline' },
 });

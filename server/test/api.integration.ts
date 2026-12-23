@@ -62,6 +62,27 @@ test('real PostgreSQL API lifecycle, permissions, admin CRUD and cascade', async
     assert.equal(trends.streak.current, 1);
     await call('DELETE', `/meals/${meal.id}`, 204, login.token);
     assert.deepEqual(await call('GET', '/meals', 200, login.token), []);
+    const ownerId = login.user.id;
+    const sample = { name: 'Test rice', calories: 130, protein: 3, carbs: 28, fat: 1 };
+    await call('POST', '/meals', 400, login.token, { ...sample, loggedAt: '2099-01-01T12:00:00Z' });
+    const weekStart = new Date('2024-01-05T00:00:00Z');
+    await db.summary.create({ data: { userId: ownerId, weekStart, language: 'en', summary: 'stale' } });
+    const old = await call('POST', '/meals', 201, login.token, { ...sample, loggedAt: '2024-01-05T12:00:00Z' });
+    assert.equal(await db.summary.count({ where: { userId: ownerId } }), 0);
+    assert.equal((await call('GET', '/meals?date=2024-01-05', 200, login.token))[0].id, old.id);
+    await db.summary.create({ data: { userId: ownerId, weekStart, language: 'ar', summary: 'stale' } });
+    await call('PATCH', `/meals/${old.id}`, 200, login.token, { loggedAt: '2024-01-12T12:00:00Z' });
+    assert.equal(await db.summary.count({ where: { userId: ownerId } }), 0);
+    await db.meal.createMany({ data: Array.from({ length: 48 }, (_, i) => ({
+      ...sample, userId: ownerId, loggedAt: new Date(Date.UTC(2024, 0, 13 + i % 6, 8)),
+    })) });
+    const final = await call('POST', '/meals', 201, login.token, { ...sample, loggedAt: '2024-01-18T13:00:00Z' });
+    await call('PATCH', `/meals/${final.id}`, 200, login.token, { calories: 140 });
+    const progress = await call('GET', '/analytics/trends', 200, login.token);
+    assert.equal(progress.totalMeals, 50);
+    assert.equal(progress.streak.longest, 7);
+    assert.deepEqual(progress.trophies.map((badge: { code: string }) => badge.code).sort(),
+      ['fifty-meals', 'first-meal', 'seven-day']);
     await call('PATCH', `/admin/users/${other.id}`, 200, admin.token, { name: 'Updated' });
     assert.equal((await call('GET', `/admin/users/${other.id}`, 200, admin.token)).name, 'Updated');
     await call('PATCH', `/admin/users/${other.id}/status`, 200, admin.token, { suspended: true });
