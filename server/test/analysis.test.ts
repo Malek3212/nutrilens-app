@@ -180,6 +180,7 @@ test('Cloudflare gives weekly summaries enough tokens to finish a reply', async 
   globalThis.fetch = async (_url, init) => {
     const body = JSON.parse(String(init?.body));
     assert.equal(body.max_tokens, 1800);
+    assert.equal(body.chat_template_kwargs.enable_thinking, false);
     assert.equal(body.response_format, undefined);
     return completion('Meals were logged on three days.');
   };
