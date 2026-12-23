@@ -1,5 +1,5 @@
 import type { Prisma, PrismaClient } from '@prisma/client';
-import { dateKey, shiftDate } from './domain.ts';
+import { dateKey, shiftDate, weekWindow } from './domain.ts';
 import { HttpError } from './errors.ts';
 import { calculateStreak } from './streak.ts';
 
@@ -86,7 +86,7 @@ export class MealRepository {
   }
 
   update(userId: string, id: string, data: Partial<MealInput>) {
-    return this.mutate(userId, (tx) => tx.meal.update({ where: { id, userId }, data }));
+    return this.mutate(userId, (tx) => tx.meal.update({ where: { id, userId }, data }), data.loggedAt ? id : undefined);
   }
 
   remove(userId: string, id: string) {
@@ -119,11 +119,20 @@ export class MealRepository {
     });
   }
 
-  private async mutate<T>(userId: string, write: (tx: Prisma.TransactionClient) => Promise<T>) {
+  private async mutate<T extends { loggedAt: Date }>(
+    userId: string, write: (tx: Prisma.TransactionClient) => Promise<T>, movingId?: string,
+  ) {
     for (let attempt = 0; ; attempt++) {
       try {
         return await this.db.$transaction(async (tx) => {
+          const previous = movingId ? await tx.meal.findFirst({
+            where: { userId, id: movingId }, select: { loggedAt: true },
+          }) : null;
           const result = await write(tx);
+          // A change can affect both the original and the new Friday-to-Friday week.
+          const dates = previous ? [previous.loggedAt, result.loggedAt] : [result.loggedAt];
+          const weeks = dates.map(date => new Date(weekWindow(date, this.timezone).end));
+          await tx.summary.deleteMany({ where: { userId, weekStart: { in: weeks } } });
           await this.syncProgress(tx, userId);
           return result;
         }, { isolationLevel: 'Serializable' });

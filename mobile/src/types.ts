@@ -66,6 +66,8 @@ export interface Profile {
 }
 
 export interface Analytics {
+  totalMeals: number;
+  week: { start: string; end: string };
   days: Array<Nutrition & { date: string }>;
   streak: { current: number; longest: number };
   trophies: Array<{ code: string; title: string; unlockedAt: string }>;

@@ -1,3 +1,4 @@
+import { MealDate, mealDay, mealTimestamp, mealZone, relativeDay, validDay } from './MealDate';
 import { useCallback, useMemo, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { confirmDelete, normalizeDigits } from './access';
@@ -22,25 +23,6 @@ type MealDayGroup = {
   totals: Nutrition;
 };
 
-function getLocalDateKey(date: Date): string {
-  const year = date.getFullYear();
-  const month = String(date.getMonth() + 1).padStart(2, '0');
-  const day = String(date.getDate()).padStart(2, '0');
-  return `${year}-${month}-${day}`;
-}
-
-function getRelativeDayKey(offsetDays: number): string {
-  const value = new Date();
-  value.setDate(value.getDate() + offsetDays);
-  return getLocalDateKey(value);
-}
-
-function isValidDateKey(value: string): boolean {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
-  const parsed = new Date(`${value}T00:00:00Z`);
-  return Number.isFinite(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value;
-}
-
 function sumNutrition(meals: readonly Meal[]): Nutrition {
   return meals.reduce<Nutrition>(
     (acc, item) => ({
@@ -56,7 +38,7 @@ function sumNutrition(meals: readonly Meal[]): Nutrition {
 function groupMealsByDate(meals: readonly Meal[]): MealDayGroup[] {
   const groups = new Map<string, Meal[]>();
   for (const meal of meals) {
-    const key = getLocalDateKey(new Date(meal.loggedAt));
+    const key = mealDay(new Date(meal.loggedAt));
     const bucket = groups.get(key);
     if (bucket) bucket.push(meal);
     else groups.set(key, [meal]);
@@ -75,8 +57,8 @@ function formatAmount(value: number, language: string): string {
 }
 
 function formatDayHeading(dateKey: string, language: string, todayLabel: string, rtl: boolean): string {
-  if (dateKey === getRelativeDayKey(0)) return todayLabel;
-  if (dateKey === getRelativeDayKey(-1)) return rtl ? 'أمس' : 'Yesterday';
+  if (dateKey === relativeDay(0)) return todayLabel;
+  if (dateKey === relativeDay(-1)) return rtl ? 'أمس' : 'Yesterday';
   const formatter = new Intl.DateTimeFormat(language, {
     weekday: 'short',
     day: 'numeric',
@@ -101,7 +83,11 @@ export function MealsScreen() {
   const groupedDays = useMemo(() => (data ? groupMealsByDate(data) : []), [data]);
   const summaryTotals = useMemo(() => (data ? sumNutrition(data) : undefined), [data]);
 
-  function complete() {
+  function complete(savedDay: string) {
+    if (date || savedDay !== mealDay()) {
+      setDate(savedDay);
+      setDateInput(savedDay);
+    }
     setMode('list');
     setEditing(undefined);
     setError('');
@@ -117,7 +103,7 @@ export function MealsScreen() {
 
   function filterMeals() {
     const value = normalizeDigits(dateInput);
-    if (!isValidDateKey(value)) {
+    if (!validDay(value)) {
       setError(t('invalidDate'));
       return;
     }
@@ -144,13 +130,13 @@ export function MealsScreen() {
   }
 
   if (mode === 'analyze') {
-    return <AnalysisScreen onCancel={() => setMode('list')} onSaved={complete} />;
+    return <AnalysisScreen initialDay={date} onCancel={() => setMode('list')} onSaved={complete} />;
   }
   if (mode === 'form') {
-    return <MealForm original={editing} onCancel={() => setMode('list')} onSaved={complete} />;
+    return <MealForm initialDay={date} original={editing} onCancel={() => setMode('list')} onSaved={complete} />;
   }
 
-  const timeFormatter = new Intl.DateTimeFormat(language, { hour: 'numeric', minute: '2-digit' });
+  const timeFormatter = new Intl.DateTimeFormat(language, { timeZone: mealZone, hour: 'numeric', minute: '2-digit' });
   const hasMeals = !loadError && !pending && groupedDays.length > 0;
   const activeSummaryDate = date
     ? formatDayHeading(date, language, t('today'), rtl)
@@ -171,7 +157,7 @@ export function MealsScreen() {
           if (error) setError('');
         }}
         onSubmit={filterMeals}
-        onSelectToday={() => applyDate(getRelativeDayKey(0))}
+        onSelectToday={() => applyDate(relativeDay(0))}
         onClear={clearFilter}
       />
 
@@ -260,14 +246,7 @@ function MealDateFilter({
   return (
     <Panel>
       <Heading>{t('mealHistory')}</Heading>
-      <Field
-        label={t('mealDate')}
-        placeholder="2026-12-05"
-        maxLength={10}
-        value={value}
-        onChangeText={onChange}
-        onSubmitEditing={onSubmit}
-      />
+      <MealDate value={value} onChange={onChange} />
       <View style={[styles.row, rtl && styles.reverse]}>
         <Action label={t('filterMeals')} variant="secondary" onPress={onSubmit} />
         <Action label={t('today')} variant="secondary" onPress={onSelectToday} />
@@ -430,7 +409,10 @@ function MealCard({
   );
 }
 
-function MealForm({ original, onSaved, onCancel }: { original?: Meal; onSaved(): void; onCancel(): void }) {
+function MealForm({ original, initialDay, onSaved, onCancel }: {
+  original?: Meal; initialDay?: string; onSaved(day: string): void; onCancel(): void;
+}) {
+  const [day, setDay] = useState(() => original ? mealDay(new Date(original.loggedAt)) : initialDay || mealDay());
   const { t } = useCopy();
   const errorText = useErrorText();
   const [entry, setEntry] = useState<Entry>(() => (original ? toEntry(original) : blankEntry));
@@ -438,6 +420,7 @@ function MealForm({ original, onSaved, onCancel }: { original?: Meal; onSaved():
   const [error, setError] = useState('');
 
   async function save() {
+    if (!validDay(day)) { setError(t('invalidDate')); return; }
     const value = parseEntry(entry);
     if (!value) {
       setError(t('invalidMeal'));
@@ -446,9 +429,10 @@ function MealForm({ original, onSaved, onCancel }: { original?: Meal; onSaved():
     setPending(true);
     setError('');
     try {
-      if (original) await api.updateMeal(original.id, value);
-      else await api.createMeal(value);
-      onSaved();
+      const input = { ...value, loggedAt: mealTimestamp(day, original?.loggedAt) };
+      if (original) await api.updateMeal(original.id, input);
+      else await api.createMeal(input);
+      onSaved(day);
     } catch (cause) {
       setError(errorText(cause));
     } finally {
@@ -468,6 +452,7 @@ function MealForm({ original, onSaved, onCancel }: { original?: Meal; onSaved():
           if (error) setError('');
         }}
       />
+      <MealDate value={day} onChange={setDay} />
       <NutritionFields entry={entry} onChange={setEntry} />
       {error ? (
         <View style={mealStyle.errorBanner}>

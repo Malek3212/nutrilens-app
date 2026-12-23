@@ -1,3 +1,4 @@
+import { MealDate, mealDay, mealTimestamp, validDay } from './MealDate';
 import { AudioModule, RecordingPresets, setAudioModeAsync, useAudioRecorder } from 'expo-audio';
 import { File } from 'expo-file-system';
 import * as ImagePicker from 'expo-image-picker';
@@ -75,7 +76,10 @@ async function readVoice(uri: string) {
   }
 }
 
-export function AnalysisScreen({ onCancel, onSaved }: { onCancel(): void; onSaved(): void }) {
+export function AnalysisScreen({ initialDay, onCancel, onSaved }: {
+  initialDay?: string; onCancel(): void; onSaved(day: string): void;
+}) {
+  const [day, setDay] = useState(() => initialDay || mealDay());
   const { t, language, rtl } = useCopy();
   const errorText = useErrorText();
   const recorder = useAudioRecorder(RecordingPresets.HIGH_QUALITY);
@@ -170,12 +174,13 @@ export function AnalysisScreen({ onCancel, onSaved }: { onCancel(): void; onSave
   const total = combine(draft.map(scalePortion), mealName);
 
   async function save() {
+    if (!validDay(day)) { setError(t('invalidDate')); return; }
     if (!total || !parseEntry(toEntry(total))) { setError(t('invalidEstimate')); return; }
     setPending(true);
     setError('');
     try {
-      await api.createMeal(total);
-      onSaved();
+      await api.createMeal({ ...total, loggedAt: mealTimestamp(day) });
+      onSaved(day);
     } catch (cause) {
       setError(errorText(cause));
     } finally {

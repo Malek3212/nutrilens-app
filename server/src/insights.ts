@@ -9,10 +9,11 @@ export async function analytics(db: PrismaClient, meals: MealRepository, userId:
   const now = new Date();
   const today = dateKey(now, timezone);
   const start = shiftDate(today, 1 - days);
-  const [rows, streak, trophies, profile] = await Promise.all([
+  const [rows, streak, trophies, totalMeals, profile] = await Promise.all([
     meals.period(userId, start, shiftDate(today, 1)),
     db.streak.findUnique({ where: { userId } }),
     db.trophy.findMany({ where: { userId }, orderBy: { unlockedAt: 'desc' } }),
+    db.meal.count({ where: { userId } }),
     db.userProfile.findUniqueOrThrow({ where: { id: userId } }),
   ]);
 
@@ -28,6 +29,7 @@ export async function analytics(db: PrismaClient, meals: MealRepository, userId:
     day.fat += meal.fat;
   }
   return {
+    totalMeals, week: weekWindow(now, timezone),
     days: dates, streak: resolveCurrentStreak(streak, now),
     trophies: trophies.map(({ code, title, unlockedAt }) => ({ code, title, unlockedAt })),
     targets: { calories: profile.targetCalories, protein: profile.targetProtein,
