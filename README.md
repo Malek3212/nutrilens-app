@@ -61,3 +61,9 @@ The integration suite exercises JWT login, user and admin permissions, profile c
 | `docs/` | Phase 2 and Phase 3 implementation map and original ERD |
 
 The local API issues its own JWTs. To use hosted PostgreSQL, including Supabase Postgres, point `DATABASE_URL` at a backend database role with access to the private `nutrilens` schema. Apply migrations before starting the API and keep the schema outside the Supabase Data API. On a hosted API, use an HTTPS URL and set `CORS_ORIGINS` to the deployed web app origin if applicable.
+
+### Cloudflare Workers AI
+
+For the web demo, set CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_API_TOKEN in the Render web service environment. Use a token limited to Workers AI on this account. Never set these as EXPO_PUBLIC variables. Restart the service after saving.
+
+When configured, Gemma 4 processes text, images and weekly totals. Whisper transcribes audio before meal analysis. Only use sample data in the demo. The free quota is shared by everyone using this site. To return to the original provider, remove both Cloudflare variables. Manual entry works without either provider.

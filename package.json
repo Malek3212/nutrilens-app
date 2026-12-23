@@ -27,7 +27,7 @@
     "db:generate": "npm run db:generate -w @nutrilens/database",
     "db:migrate": "npm run db:migrate -w @nutrilens/database",
     "db:seed": "npm run db:seed -w @nutrilens/database",
-    "lint": "biome lint mobile server/src server/test --diagnostic-level=error",
+    "lint": "biome lint mobile/src mobile/App.tsx mobile/index.ts server/src server/test --diagnostic-level=error",
     "format:check": "biome format package.json mobile/package.json server/package.json server/src/bootstrap.ts",
     "build:web": "npm run build:web -w @nutrilens/mobile"
   },
