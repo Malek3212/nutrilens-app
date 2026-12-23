@@ -37,7 +37,9 @@ jobs:
         run: docker build -t nutrilens:test .
       - name: Check web page and database health
         run: |
-          docker run --detach --name demo --network host -e DATABASE_URL -e JWT_SECRET="$(openssl rand -hex 32)" nutrilens:test
+          export DEMO_ADMIN_PASSWORD="$(openssl rand -hex 24)"
+          docker run -e DEMO_ADMIN_PASSWORD --detach --name demo --network host -e DATABASE_URL -e JWT_SECRET="$(openssl rand -hex 32)" nutrilens:test
           trap 'docker logs demo' EXIT
           curl -fsS --retry 15 --retry-delay 2 --retry-connrefused http://localhost:4000/api/v1/health
           curl -fsS http://localhost:4000/ | grep -qi '<!doctype html'
+          npx --yes newman@6.2.3 run docs/NutriLens.postman_collection.json --env-var "adminPassword=$DEMO_ADMIN_PASSWORD" --bail
