@@ -56,6 +56,8 @@ function authRateLimit(limit: number, windowMs: number) {
 export function createApp(db: PrismaClient, options: Options) {
   const app = express();
   app.disable('x-powered-by');
+  if (process.env.RENDER === 'true') app.set('trust proxy', 1);
+  if (process.env.WEB_ROOT) app.use(express.static(process.env.WEB_ROOT));
   app.use(cors({
     origin: (origin, callback) => {
       const localOrigin = !!origin && /^http:\/\/(?:localhost|127\.0\.0\.1)(?::\d+)?$/.test(origin);

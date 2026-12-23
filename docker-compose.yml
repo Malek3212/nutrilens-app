@@ -22,6 +22,7 @@ services:
         condition: service_healthy
     env_file: .env
     environment:
+      NODE_ENV: development
       DATABASE_URL: postgresql://nutrilens:${POSTGRES_PASSWORD:?Run npm run setup first}@db:5432/nutrilens?schema=nutrilens
     ports:
       - "4000:4000"
