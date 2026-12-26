@@ -6,9 +6,22 @@ export type Biometrics = {
   goal: 'loss' | 'maintain' | 'muscle';
 };
 
-export function calculateTargets({ age, height, weight, gender, goal }: Biometrics) {
-  const bmi = Number((weight / (height / 100) ** 2).toFixed(2));
-  const bmr = Math.round(10 * weight + 6.25 * height - 5 * age + (gender === 'male' ? 5 : -161));
+/** Body mass index: weight (kg) / height (m) squared, rounded to two places (FR-03). */
+export function calculateBmi({ height, weight }: Pick<Biometrics, 'height' | 'weight'>) {
+  const heightInMetres = height / 100;
+  return Number((weight / heightInMetres ** 2).toFixed(2));
+}
+
+/** Basal metabolic rate in kcal per day, using the Mifflin-St Jeor equation (FR-03). */
+export function calculateBmr({ age, height, weight, gender }: Omit<Biometrics, 'goal'>) {
+  const genderOffset = gender === 'male' ? 5 : -161;
+  return Math.round(10 * weight + 6.25 * height - 5 * age + genderOffset);
+}
+
+export function calculateTargets(biometrics: Biometrics) {
+  const { goal } = biometrics;
+  const bmi = calculateBmi(biometrics);
+  const bmr = calculateBmr(biometrics);
   const adjustment = goal === 'loss' ? -300 : goal === 'muscle' ? 300 : 0;
   const targetCalories = Math.max(1200, Math.round(bmr * 1.35 + adjustment));
   return {
