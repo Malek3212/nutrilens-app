@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 import { api, ApiError } from './api';
 import { useCopy } from './strings';
 import type { Analytics, Nutrition, Summary } from './types';
@@ -9,6 +9,10 @@ import { useLoad } from './useLoad';
 const zero: Nutrition = { calories: 0, protein: 0, carbs: 0, fat: 0 };
 export const macros = ['protein', 'carbs', 'fat'] as const;
 const macroColors = { protein: color.lime, carbs: color.teal, fat: color.amber };
+// Deeper than the theme's teal and amber so the two stay distinct with colour blindness.
+const barColors = { upToTarget: '#1FA588', aboveTarget: '#D9822B' };
+const chartHeight = 120;
+const chartTop = 6;
 
 export function Dashboard({ onLogMeal, onProfile }: { onLogMeal(): void; onProfile(): void }) {
   const { t, language, rtl } = useCopy();
@@ -72,7 +76,8 @@ export function Dashboard({ onLogMeal, onProfile }: { onLogMeal(): void; onProfi
       </Panel>
       <Panel>
         <Heading>{t('trends')}</Heading>
-        <Trends days={data.days} />
+        <Trends days={data.days} target={nutritionTarget} />
+        <Statistics data={data} />
       </Panel>
       <View style={[dashboard.streakRow, rtl && styles.reverse]}>
         <View style={dashboard.streak}>
@@ -133,24 +138,101 @@ function Rewards({ data }: { data: Analytics }) {
   });
 }
 
-function Trends({ days }: { days: Analytics['days'] }) {
+function Trends({ days, target }: { days: Analytics['days']; target: number | null }) {
   const { language, rtl, t } = useCopy();
-  const max = Math.max(1, ...days.map((day) => day.calories));
-  const format = new Intl.DateTimeFormat(language, { weekday: 'short', timeZone: 'UTC' });
+  const today = days.at(-1)?.date;
+  const [selectedDate, setSelectedDate] = useState(today);
+  const selected = days.find((day) => day.date === selectedDate) ?? days.at(-1);
+  const max = Math.max(1, target ?? 0, ...days.map((day) => day.calories));
+  const amount = (value: number) => value.toLocaleString(language, { maximumFractionDigits: 1 });
+  const dayName = (date: string, weekday: 'short' | 'long') => date === today ? t('today')
+    : new Intl.DateTimeFormat(language, { weekday, timeZone: 'UTC' }).format(new Date(`${date}T12:00:00Z`));
+  const describe = (day: Analytics['days'][number]) => day.meals
+    ? `${amount(day.calories)} ${t('kcal')}` : t('noMealsLogged');
+
   return (
-    <View style={[dashboard.chart, rtl && styles.reverse]}>
-      {days.map((day) => {
-        const label = format.format(new Date(`${day.date}T12:00:00Z`));
-        return (
-          <View key={day.date} accessible accessibilityLabel={`${label}, ${day.calories} ${t('kcal')}`} style={dashboard.barGroup}>
-            <Copy style={dashboard.barAmount}>{day.calories || ''}</Copy>
-            <View style={dashboard.barTrack}>
-              <View style={[dashboard.bar, { height: Math.max(3, day.calories / max * 81) }]} />
+    <View style={dashboard.trends}>
+      {selected && (
+        <View accessibilityLiveRegion="polite">
+          <Copy style={dashboard.sectionLabel}>{dayName(selected.date, 'long')}</Copy>
+          <Copy style={dashboard.selectedTotal}>{describe(selected)}</Copy>
+          <Copy style={dashboard.macroLabel}>
+            {macros.map((key) => `${t(key)} ${amount(selected[key])} ${t('gramsUnit')}`).join(' · ')}
+          </Copy>
+        </View>
+      )}
+      <View>
+        <View style={[dashboard.chart, rtl && styles.reverse]}>
+          {days.map((day) => {
+            const over = target != null && day.calories > target;
+            const active = day.date === selected?.date;
+            const status = over ? `, ${t('overTarget')}` : '';
+            return (
+              <Pressable key={day.date} accessibilityRole="button" accessibilityState={{ selected: active }}
+                accessibilityLabel={`${dayName(day.date, 'long')}, ${describe(day)}${status}`}
+                onPress={() => setSelectedDate(day.date)} onHoverIn={() => setSelectedDate(day.date)}
+                style={[dashboard.barGroup, active && dashboard.barSelected]}>
+                <View style={dashboard.barTrack}>
+                  <View style={[dashboard.bar, {
+                    height: day.calories / max * chartHeight,
+                    backgroundColor: over ? barColors.aboveTarget : barColors.upToTarget,
+                  }]} />
+                </View>
+                <Copy numberOfLines={1} style={[dashboard.barLabel, day.date === today && dashboard.todayLabel]}>
+                  {dayName(day.date, 'short')}
+                </Copy>
+              </Pressable>
+            );
+          })}
+        </View>
+        {target != null && (
+          <View style={[dashboard.targetLine, { top: chartTop + chartHeight * (1 - target / max) }]} />
+        )}
+      </View>
+      {target != null && (
+        <View style={[styles.row, rtl && styles.reverse, dashboard.legend]}>
+          {(['upToTarget', 'aboveTarget'] as const).map((key) => (
+            <View key={key} style={[dashboard.legendItem, rtl && styles.reverse]}>
+              <View style={[dashboard.swatch, { backgroundColor: barColors[key] }]} />
+              <Copy style={dashboard.macroLabel}>{t(key)}</Copy>
             </View>
-            <Copy numberOfLines={1} style={dashboard.barLabel}>{label}</Copy>
+          ))}
+          <View style={[dashboard.legendItem, rtl && styles.reverse]}>
+            <View style={dashboard.targetKey} />
+            <Copy style={dashboard.macroLabel}>{t('target')} {amount(target)} {t('kcal')}</Copy>
           </View>
-        );
-      })}
+        </View>
+      )}
+    </View>
+  );
+}
+
+function Statistics({ data }: { data: Analytics }) {
+  const { language, rtl, t } = useCopy();
+  const { loggedDays, daysOnTarget, average } = data.statistics;
+  if (!loggedDays) return null;
+  const amount = (value: number) => value.toLocaleString(language, { maximumFractionDigits: 0 });
+  return (
+    <View style={dashboard.statistics}>
+      <View style={[dashboard.streakRow, rtl && styles.reverse]}>
+        <View style={dashboard.streak}>
+          <Copy style={dashboard.macroLabel}>{t('daysLogged')}</Copy>
+          <Copy style={dashboard.statistic}>{amount(loggedDays)} / {amount(data.days.length)}</Copy>
+        </View>
+        {daysOnTarget != null && (
+          <View style={dashboard.streak}>
+            <Copy style={dashboard.macroLabel}>{t('daysOnTarget')}</Copy>
+            <Copy style={dashboard.statistic}>{amount(daysOnTarget)} / {amount(loggedDays)}</Copy>
+          </View>
+        )}
+      </View>
+      <View style={dashboard.averages}>
+        <Copy style={dashboard.macroLabel}>{t('dailyAverage')}</Copy>
+        <Copy style={dashboard.statistic}>{amount(average.calories)} {t('kcal')}</Copy>
+        <Copy style={dashboard.macroLabel}>
+          {macros.map((key) => `${t(key)} ${amount(average[key])} ${t('gramsUnit')}`).join(' · ')}
+        </Copy>
+      </View>
     </View>
   );
 }
@@ -166,12 +248,28 @@ const dashboard = StyleSheet.create({
   dot: { width: 8, height: 8, borderRadius: 4, marginBottom: 4 },
   macroLabel: { color: color.muted, fontSize: 12, lineHeight: 18 },
   macroAmount: { fontSize: 17, fontWeight: '700' },
-  chart: { flexDirection: 'row', gap: 4, justifyContent: 'space-between', alignItems: 'flex-end' },
-  barGroup: { flex: 1, alignItems: 'center', minWidth: 0 },
-  barAmount: { color: color.muted, fontSize: 10, lineHeight: 14 },
-  barTrack: { height: 81, width: '62%', justifyContent: 'flex-end' },
-  bar: { backgroundColor: color.teal, borderTopLeftRadius: 5, borderTopRightRadius: 5 },
-  barLabel: { fontSize: 11, lineHeight: 18, color: color.muted },
+  trends: { gap: 12 },
+  selectedTotal: { fontSize: 24, lineHeight: 30, fontWeight: '700' },
+  chart: { flexDirection: 'row', gap: 4 },
+  barGroup: { flex: 1, alignItems: 'center', minWidth: 0, paddingTop: chartTop, borderRadius: 8 },
+  barSelected: { backgroundColor: color.elevated },
+  barTrack: {
+    height: chartHeight, width: '100%', alignItems: 'center', justifyContent: 'flex-end',
+  },
+  bar: { width: '55%', maxWidth: 24, borderTopLeftRadius: 4, borderTopRightRadius: 4 },
+  barLabel: { fontSize: 11, lineHeight: 22, color: color.muted },
+  todayLabel: { color: color.text, fontWeight: '700' },
+  targetLine: {
+    position: 'absolute', left: 0, right: 0, height: 0, pointerEvents: 'none',
+    borderTopWidth: 1, borderStyle: 'dashed', borderColor: color.text,
+  },
+  legend: { columnGap: 14, rowGap: 4 },
+  legendItem: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  swatch: { width: 10, height: 10, borderRadius: 3 },
+  targetKey: { width: 14, height: 0, borderTopWidth: 1, borderStyle: 'dashed', borderColor: color.text },
+  statistics: { gap: 10 },
+  averages: { borderRadius: 14, padding: 14, backgroundColor: color.elevated },
+  statistic: { fontSize: 20, lineHeight: 26, fontWeight: '700' },
   streakRow: { flexDirection: 'row', gap: 10 },
   streak: { flex: 1, borderRadius: 14, padding: 14, backgroundColor: color.elevated },
   streakNumber: { color: color.amber, fontSize: 20, fontWeight: '700', lineHeight: 26 },

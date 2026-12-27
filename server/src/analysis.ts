@@ -1,4 +1,4 @@
-import { dateKey } from './domain.ts';
+import { dailyTotals } from './statistics.ts';
 
 type Language = 'en' | 'ar';
 
@@ -240,19 +240,8 @@ export async function analyzeMeal(input: AnalysisInput): Promise<MealAnalysis> {
 
 export async function summarizeMeals(meals: LoggedMeal[], language: Language, timezone = 'UTC'): Promise<string> {
   if (!meals.length) throw new AnalysisError('Log a meal before generating a summary.', 422);
-  const totals = new Map<string, Nutrients & { meals: number }>();
-  for (const meal of meals) {
-    const day = dateKey(meal.loggedAt, timezone);
-    const previous = totals.get(day) ?? { meals: 0, calories: 0, protein: 0, carbs: 0, fat: 0 };
-    totals.set(day, {
-      meals: previous.meals + 1,
-      calories: previous.calories + meal.calories,
-      protein: previous.protein + meal.protein,
-      carbs: previous.carbs + meal.carbs,
-      fat: previous.fat + meal.fat,
-    });
-  }
-  const days = [...totals.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([, nutrients]) => nutrients);
+  // Dates stay on the server; the provider only needs each day's totals.
+  const days = dailyTotals(meals, timezone).map(({ date: _date, ...totals }) => totals);
   const provider = new NutritionProvider();
   return provider.chat([
     { role: 'system', content: [
