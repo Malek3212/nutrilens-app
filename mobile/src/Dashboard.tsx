@@ -147,7 +147,7 @@ function Trends({ days, target }: { days: Analytics['days']; target: number | nu
   const amount = (value: number) => value.toLocaleString(language, { maximumFractionDigits: 1 });
   const dayName = (date: string, weekday: 'short' | 'long') => date === today ? t('today')
     : new Intl.DateTimeFormat(language, { weekday, timeZone: 'UTC' }).format(new Date(`${date}T12:00:00Z`));
-  const describe = (day: Analytics['days'][number]) => day.meals
+  const describe = (day: Analytics['days'][number]) => (day.meals ?? day.calories)
     ? `${amount(day.calories)} ${t('kcal')}` : t('noMealsLogged');
 
   return (
@@ -209,6 +209,8 @@ function Trends({ days, target }: { days: Analytics['days']; target: number | nu
 
 function Statistics({ data }: { data: Analytics }) {
   const { language, rtl, t } = useCopy();
+  // Older API responses can still arrive while the web app and server roll out.
+  if (!data.statistics) return null;
   const { loggedDays, daysOnTarget, average } = data.statistics;
   if (!loggedDays) return null;
   const amount = (value: number) => value.toLocaleString(language, { maximumFractionDigits: 0 });

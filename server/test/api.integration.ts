@@ -59,6 +59,11 @@ test('real PostgreSQL API lifecycle, permissions, admin CRUD and cascade', async
     const trends = await call('GET', '/analytics/trends?days=7', 200, login.token);
     assert.equal(trends.days.length, 7);
     assert.equal(trends.days.at(-1).calories, 500);
+    assert.equal(trends.days.at(-1).meals, 1);
+    assert.deepEqual(trends.statistics, {
+      loggedDays: 1, daysOnTarget: 0,
+      average: { calories: 500, protein: 66, carbs: 43, fat: 8 },
+    });
     assert.equal(trends.streak.current, 1);
     await call('DELETE', `/meals/${meal.id}`, 204, login.token);
     assert.deepEqual(await call('GET', '/meals', 200, login.token), []);
